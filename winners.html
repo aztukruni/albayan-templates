@@ -69,7 +69,6 @@ input[type=range]{width:100%;accent-color:var(--gold)}
     <div class="group">
       <h2>النصوص</h2>
       <div class="field"><label for="title">العنوان</label><input type="text" id="title"></div>
-      <div class="field"><label for="subtitle">السطر تحت العنوان</label><input type="text" id="subtitle"></div>
       <div class="field"><label for="slogan">شعار النادي (السلوقان)</label><input type="text" id="slogan"></div>
       <button id="reset">استرجاع النصوص الافتراضية</button>
     </div>
@@ -93,19 +92,17 @@ const W = 1080, H = 1080;
 const FH = '"Cairo","Geeza Pro",Tahoma,sans-serif';
 const FB = '"IBM Plex Sans Arabic","Geeza Pro",Tahoma,sans-serif';
 const STORE = 'albayan-winners-template';
-const AWARDS = ['أفضل خطبة معدّة', 'أفضل خطبة ارتجالية', 'أفضل مقوّم'];
+const AWARDS = ['أفضل خطبة معدّة', 'أفضل خطبة ارتجالية', 'أفضل خطبة مقوّم'];
 const ICONS = ['mic', 'bolt', 'check'];
 const DEFAULTS = {
-  title: 'الفائزون', subtitle: 'تهانينا لأبطال اجتماع نادي البيان', slogan: 'ارتقِ بكلماتك... كن بيانًا', num: '', date: '',
+  title: 'الفائزون حسب التصويت', slogan: 'ارتقِ بكلماتك... كن بيانًا', num: '', date: '',
   a0: AWARDS[0], a1: AWARDS[1], a2: AWARDS[2]
 };
 
-// three cards, right to left: prepared, impromptu, evaluator
-const CARD = { y: 396, w: 304, h: 444, gap: 24, r: 28 };
-const SLOTS = [0, 1, 2].map(i => {
-  const x = W - 60 - (i + 1) * CARD.w - i * CARD.gap;
-  return { i, x, cx: x + CARD.w / 2, cy: CARD.y + 178, r: 126, photo: null, zoom: 1, ox: 0, oy: 0 };
-});
+// big photo circles in a pyramid: prepared on top, impromptu bottom-right, evaluator bottom-left
+const PR = 186, TOP_CY = 454, BOT_CY = 790, BOT_DX = 300;
+const SLOTS = [[W / 2, TOP_CY], [W / 2 + BOT_DX, BOT_CY], [W / 2 - BOT_DX, BOT_CY]]
+  .map(([cx, cy], i) => ({ i, cx, cy, r: PR, photo: null, zoom: 1, ox: 0, oy: 0 }));
 
 const cv = document.getElementById('cv'), ctx = cv.getContext('2d');
 const $ = id => document.getElementById(id);
@@ -161,7 +158,7 @@ function drawBackground(c) {
   const g = c.createLinearGradient(0, 0, 0, H);
   g.addColorStop(0, '#0e1838'); g.addColorStop(.55, '#0a1229'); g.addColorStop(1, '#060b1a');
   c.fillStyle = g; c.fillRect(0, 0, W, H);
-  glow(c, 540, 470, 640, 'rgba(214,170,80,0.12)');
+  glow(c, 540, 600, 660, 'rgba(214,170,80,0.12)');
   glow(c, 90, 40, 560, 'rgba(70,110,230,0.20)');
   glow(c, 1020, 1060, 520, 'rgba(70,110,230,0.13)');
 
@@ -193,16 +190,16 @@ function drawBackground(c) {
 
 function drawLogo(c) {
   if (!logo || !tiLogo) return;
-  const cy = 114, gap = 36;
-  const ch = 142, cw = ch * logo.width / logo.height;        // club logo
-  const th = 100, tw = th * tiLogo.width / tiLogo.height;    // Toastmasters International
+  const cy = 82, gap = 32;
+  const ch = 116, cw = ch * logo.width / logo.height;        // club logo
+  const th = 82, tw = th * tiLogo.width / tiLogo.height;    // Toastmasters International
   const total = cw + gap * 2 + tw, x0 = (W - total) / 2;
   c.imageSmoothingQuality = 'high';
   c.drawImage(tiLogo, x0, cy - th / 2, tw, th);
   const dx = x0 + tw + gap;
-  const g = c.createLinearGradient(0, cy - 55, 0, cy + 55);
+  const g = c.createLinearGradient(0, cy - 46, 0, cy + 46);
   g.addColorStop(0, 'rgba(226,190,110,0)'); g.addColorStop(.5, 'rgba(226,190,110,.8)'); g.addColorStop(1, 'rgba(226,190,110,0)');
-  c.fillStyle = g; c.fillRect(dx - 1, cy - 55, 2, 110);
+  c.fillStyle = g; c.fillRect(dx - 1, cy - 46, 2, 92);
   c.drawImage(logo, dx + gap, cy - ch / 2, cw, ch);
 }
 
@@ -222,6 +219,8 @@ $('winners').innerHTML = SLOTS.map(s => `
   </div>`).join('');
 
 const saved = (() => { try { return JSON.parse(localStorage.getItem(STORE)) || {}; } catch { return {}; } })();
+if (saved.title === 'الفائزون') delete saved.title;   // old defaults
+if (saved.a2 === 'أفضل مقوّم') delete saved.a2;
 const T = Object.assign({}, DEFAULTS, saved);
 const save = () => { try { localStorage.setItem(STORE, JSON.stringify(T)); } catch {} };
 Object.keys(DEFAULTS).forEach(k => {
@@ -231,7 +230,7 @@ Object.keys(DEFAULTS).forEach(k => {
 function syncHeads() { SLOTS.forEach(s => $('wh' + s.i).textContent = T['a' + s.i] || AWARDS[s.i]); }
 syncHeads();
 $('reset').onclick = () => {
-  ['title', 'subtitle', 'slogan', 'a0', 'a1', 'a2'].forEach(k => { T[k] = DEFAULTS[k]; $(k).value = T[k]; });
+  ['title', 'slogan', 'a0', 'a1', 'a2'].forEach(k => { T[k] = DEFAULTS[k]; $(k).value = T[k]; });
   save(); syncHeads(); draw();
 };
 
@@ -261,22 +260,15 @@ function photoRect(s) {
 }
 
 function drawCardBase(c, s) {
-  // card
-  c.save(); c.shadowColor = 'rgba(0,0,0,0.45)'; c.shadowBlur = 50 * (c.k || 1); c.shadowOffsetY = 20 * (c.k || 1);
-  rr(c, s.x, CARD.y, CARD.w, CARD.h, CARD.r);
-  const g = c.createLinearGradient(0, CARD.y, 0, CARD.y + CARD.h);
-  g.addColorStop(0, 'rgba(30,44,86,0.92)'); g.addColorStop(1, 'rgba(12,20,44,0.92)');
-  c.fillStyle = g; c.fill(); c.restore();
-  rr(c, s.x, CARD.y, CARD.w, CARD.h, CARD.r);
-  c.strokeStyle = 'rgba(226,190,110,0.28)'; c.lineWidth = 1.5; c.stroke();
-  // top accent
-  rr(c, s.cx - 34, CARD.y - 2, 68, 5, 2.5); c.fillStyle = goldGrad(c, s.cx - 34, 0, s.cx + 34, 0); c.fill();
   // glow behind the photo
-  const gl = c.createRadialGradient(s.cx, s.cy, s.r * .6, s.cx, s.cy, s.r * 1.6);
-  gl.addColorStop(0, 'rgba(214,170,80,0.22)'); gl.addColorStop(1, 'rgba(214,170,80,0)');
-  c.fillStyle = gl; c.beginPath(); c.arc(s.cx, s.cy, s.r * 1.6, 0, Math.PI * 2); c.fill();
+  const gl = c.createRadialGradient(s.cx, s.cy, s.r * .6, s.cx, s.cy, s.r * 1.45);
+  gl.addColorStop(0, 'rgba(214,170,80,0.24)'); gl.addColorStop(1, 'rgba(214,170,80,0)');
+  c.fillStyle = gl; c.beginPath(); c.arc(s.cx, s.cy, s.r * 1.45, 0, Math.PI * 2); c.fill();
+  // drop shadow under the photo
+  c.save(); c.shadowColor = 'rgba(0,0,0,0.5)'; c.shadowBlur = 40 * (c.k || 1); c.shadowOffsetY = 16 * (c.k || 1);
+  c.beginPath(); c.arc(s.cx, s.cy, s.r, 0, Math.PI * 2); c.fillStyle = '#0b1430'; c.fill(); c.restore();
   // outer thin ring
-  c.beginPath(); c.arc(s.cx, s.cy, s.r + 12, 0, Math.PI * 2);
+  c.beginPath(); c.arc(s.cx, s.cy, s.r + 9, 0, Math.PI * 2);
   c.strokeStyle = 'rgba(226,190,110,0.35)'; c.lineWidth = 1.5; c.stroke();
   // window base
   c.beginPath(); c.arc(s.cx, s.cy, s.r, 0, Math.PI * 2); c.fillStyle = '#0b1430'; c.fill();
@@ -304,37 +296,34 @@ function drawCardWindow(c, s, mode) {
   // gold ring
   c.beginPath(); c.arc(s.cx, s.cy, s.r, 0, Math.PI * 2);
   c.strokeStyle = goldGrad(c, s.cx - s.r, s.cy - s.r, s.cx + s.r, s.cy + s.r); c.lineWidth = 4; c.stroke();
-  // award icon badge on the ring
-  const by = s.cy + s.r;
-  c.save(); c.shadowColor = 'rgba(0,0,0,0.5)'; c.shadowBlur = 14 * (c.k || 1); c.shadowOffsetY = 4 * (c.k || 1);
-  c.beginPath(); c.arc(s.cx, by, 27, 0, Math.PI * 2); c.fillStyle = goldGrad(c, s.cx - 27, by - 27, s.cx + 27, by + 27); c.fill(); c.restore();
-  c.beginPath(); c.arc(s.cx, by, 27, 0, Math.PI * 2); c.strokeStyle = '#0b1430'; c.lineWidth = 3; c.stroke();
-  drawIcon(c, ICONS[s.i], s.cx, by);
 }
 
-function drawCardText(c, s, mode) {
-  c.direction = 'rtl'; c.textAlign = 'center'; c.textBaseline = 'alphabetic';
-  const award = T['a' + s.i];
-  fitFont(c, award, 800, 29, FH, CARD.w - 36);
-  c.fillStyle = goldGrad(c, s.cx - 120, 0, s.cx + 120, 0); c.fillText(award, s.cx, CARD.y + 386);
-  // divider
-  const dy = CARD.y + 410;
-  const g = c.createLinearGradient(s.cx - 70, 0, s.cx + 70, 0);
-  g.addColorStop(0, 'rgba(226,190,110,0)'); g.addColorStop(.5, 'rgba(226,190,110,.7)'); g.addColorStop(1, 'rgba(226,190,110,0)');
-  c.fillStyle = g; c.fillRect(s.cx - 70, dy, 140, 1.5);
+// award name in a gold pill sitting on the bottom of the ring
+function drawAward(c, s) {
+  const award = T['a' + s.i] || AWARDS[s.i];
+  const h = 50, y = s.cy + s.r, ic = 24, gap = 10, pad = 22;
+  c.direction = 'rtl'; c.textAlign = 'center'; c.textBaseline = 'middle';
+  fitFont(c, award, 800, 25, FH, 250);
+  const tw = c.measureText(award).width, w = tw + ic + gap + pad * 2, x = s.cx - w / 2;
+  c.save(); c.shadowColor = 'rgba(0,0,0,0.5)'; c.shadowBlur = 16 * (c.k || 1); c.shadowOffsetY = 5 * (c.k || 1);
+  rr(c, x, y - h / 2, w, h, h / 2); c.fillStyle = goldGrad(c, x, y - h / 2, x + w, y + h / 2); c.fill(); c.restore();
+  rr(c, x, y - h / 2, w, h, h / 2); c.strokeStyle = '#0b1430'; c.lineWidth = 2.5; c.stroke();
+  c.save(); c.translate(x + w - pad - ic / 2, y); c.scale(.8, .8); drawIcon(c, ICONS[s.i], 0, 0); c.restore();
+  c.fillStyle = '#0b1430'; c.fillText(award, x + pad + tw / 2, y + 2);
+  c.textBaseline = 'alphabetic';
 }
 
 function drawHeading(c) {
   const cx = W / 2;
   c.direction = 'rtl'; c.textAlign = 'center'; c.textBaseline = 'alphabetic';
-  const ty = 296;
-  fitFont(c, T.title, 900, 86, FH, 600);
+  const ty = 226;
+  fitFont(c, T.title, 900, 76, FH, 640);
   const tw = c.measureText(T.title).width;
   c.save(); c.shadowColor = 'rgba(214,171,78,0.45)'; c.shadowBlur = 30 * (c.k || 1);
-  const tg = c.createLinearGradient(0, ty - 80, 0, ty + 10);
+  const tg = c.createLinearGradient(0, ty - 70, 0, ty + 10);
   tg.addColorStop(0, '#fff1c4'); tg.addColorStop(.55, '#e2b85a'); tg.addColorStop(1, '#b8862f');
   c.fillStyle = tg; c.fillText(T.title, cx, ty); c.restore();
-  const ly = ty - 30, gap = 30, len = 150;
+  const ly = ty - 26, gap = 30, len = 110;
   [-1, 1].forEach(s => {
     const x0 = cx + s * (tw / 2 + gap), x1 = x0 + s * len;
     const g = c.createLinearGradient(x0, 0, x1, 0);
@@ -342,10 +331,6 @@ function drawHeading(c) {
     c.strokeStyle = g; c.lineWidth = 2; c.beginPath(); c.moveTo(x0, ly); c.lineTo(x1, ly); c.stroke();
     c.save(); c.translate(x0, ly); c.rotate(Math.PI / 4); c.fillStyle = '#e8c56e'; c.fillRect(-4.5, -4.5, 9, 9); c.restore();
   });
-  if (T.subtitle.trim()) {
-    fitFont(c, T.subtitle, 500, 28, FB, 880);
-    c.fillStyle = 'rgba(255,255,255,0.88)'; c.fillText(T.subtitle, cx, 348);
-  }
 }
 
 function drawFooter(c) {
@@ -355,13 +340,9 @@ function drawFooter(c) {
   if (T.num.trim()) parts.push('الاجتماع رقم ' + T.num.trim());
   if (T.date.trim()) parts.push(T.date.trim());
   if (parts.length) {
-    const txt = parts.join('  •  ');
-    c.font = `600 22px ${FB}`; c.textBaseline = 'middle';
-    const bw = c.measureText(txt).width + 56, bh = 44, bx = cx - bw / 2, by = 906 - bh / 2;
-    rr(c, bx, by, bw, bh, bh / 2); c.fillStyle = 'rgba(217,178,90,0.12)'; c.fill();
-    c.strokeStyle = 'rgba(226,190,110,0.6)'; c.lineWidth = 1.5; c.stroke();
-    c.fillStyle = '#f1d68b'; c.fillText(txt, cx, by + bh / 2 + 1);
-    c.textBaseline = 'alphabetic';
+    const maxW = 2 * (BOT_DX - PR - 9) - 16;
+    let y = BOT_CY + 12 - (parts.length - 1) * 19;
+    parts.forEach(t => { fitFont(c, t, 600, 22, FB, maxW); c.fillStyle = '#f1d68b'; c.fillText(t, cx, y); y += 38; });
   }
   if (T.slogan.trim()) {
     const sy = 1036;
@@ -383,9 +364,9 @@ function render(c, mode) {
   drawLogo(c);
   drawHeading(c);
   SLOTS.forEach(s => drawCardBase(c, s));
-  SLOTS.forEach(s => drawCardText(c, s, mode));
   drawFooter(c);
   SLOTS.forEach(s => drawCardWindow(c, s, mode));
+  SLOTS.forEach(s => drawAward(c, s));
 }
 function draw() { render(ctx, 'preview'); }
 
@@ -506,7 +487,7 @@ $('dlEmpty').onclick = () => {
 
 /* ---------- boot ---------- */
 (async () => {
-  const fonts = [`900 86px Cairo`, `800 29px Cairo`, `700 25px Cairo`, `500 28px "IBM Plex Sans Arabic"`, `600 30px "IBM Plex Sans Arabic"`, `600 22px "IBM Plex Sans Arabic"`];
+  const fonts = [`900 86px Cairo`, `800 25px Cairo`, `700 25px Cairo`, `500 28px "IBM Plex Sans Arabic"`, `600 30px "IBM Plex Sans Arabic"`, `600 22px "IBM Plex Sans Arabic"`];
   try { await Promise.race([Promise.all(fonts.map(f => document.fonts.load(f, 'الفائزون نادي'))), new Promise(r => setTimeout(r, 4000))]); } catch {}
   [logo, tiLogo] = await Promise.all([loadClubLogo(), loadImg(TI_SRC)]);
   draw();
