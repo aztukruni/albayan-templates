@@ -42,7 +42,7 @@ input[type=range]{width:100%;accent-color:var(--gold)}
   <header>
     <a href="index.html" class="back">→ كل القوالب</a>
     <h1>قالب «شكراً» — نادي البيان للتوستماسترز</h1>
-    <div class="sub">أضف صورة اللقاء، عدّل النصوص، ثم حمّل التصميم (1080×1080).</div>
+    <div class="sub">أضف صورة اللقاء، عدّل النصوص، ثم حمّل التصميم بجودة عالية (2160×2160).</div>
   </header>
 
   <div class="stage">
@@ -226,7 +226,7 @@ function drawFrameBase(c) {
   rr(c, F.x - 18, F.y + 18, F.w, F.h, F.r);
   c.strokeStyle = 'rgba(217,178,90,0.35)'; c.lineWidth = 1.5; c.stroke();
   c.save();
-  c.shadowColor = 'rgba(0,0,0,0.55)'; c.shadowBlur = 70; c.shadowOffsetY = 28;
+  c.shadowColor = 'rgba(0,0,0,0.55)'; c.shadowBlur = 70 * (c.k || 1); c.shadowOffsetY = 28 * (c.k || 1);
   rr(c, F.x, F.y, F.w, F.h, F.r); c.fillStyle = '#0b1430'; c.fill();
   c.restore();
 }
@@ -237,7 +237,7 @@ function drawFrame(c, mode) {
     rr(c, F.x, F.y, F.w, F.h, F.r); c.fill(); c.restore();
   } else if (state.photo) {
     c.save(); rr(c, F.x, F.y, F.w, F.h, F.r); c.clip();
-    const p = photoRect(); c.drawImage(state.photo, p.x, p.y, p.w, p.h);
+    const p = photoRect(); drawPhoto(c, state.photo, p.x, p.y, p.w, p.h);
     c.restore();
   } else {
     // on-screen placeholder
@@ -272,7 +272,7 @@ function drawFrame(c, mode) {
     const txt = parts.join('  •  ');
     c.font = `600 22px ${FB}`; c.direction = 'rtl'; c.textAlign = 'center'; c.textBaseline = 'middle';
     const bw = c.measureText(txt).width + 56, bh = 46, bx = W / 2 - bw / 2, by = F.y + F.h - bh / 2;
-    c.save(); c.shadowColor = 'rgba(0,0,0,0.45)'; c.shadowBlur = 24; c.shadowOffsetY = 8;
+    c.save(); c.shadowColor = 'rgba(0,0,0,0.45)'; c.shadowBlur = 24 * (c.k || 1); c.shadowOffsetY = 8 * (c.k || 1);
     rr(c, bx, by, bw, bh, bh / 2); c.fillStyle = goldGrad(c, bx, by, bx + bw, by + bh); c.fill(); c.restore();
     c.fillStyle = '#0b1430'; c.fillText(txt, W / 2, by + bh / 2 + 1);
     c.textBaseline = 'alphabetic';
@@ -288,7 +288,7 @@ function drawText(c) {
   fitFont(c, T.title, 900, 112, FH, 560);
   const tw = c.measureText(T.title).width;
   c.save();
-  c.shadowColor = 'rgba(214,171,78,0.45)'; c.shadowBlur = 34;
+  c.shadowColor = 'rgba(214,171,78,0.45)'; c.shadowBlur = 34 * (c.k || 1);
   const tg = c.createLinearGradient(0, ty - 100, 0, ty + 10);
   tg.addColorStop(0, '#fff1c4'); tg.addColorStop(.55, '#e2b85a'); tg.addColorStop(1, '#b8862f');
   c.fillStyle = tg; c.fillText(T.title, cx, ty);
@@ -355,7 +355,7 @@ function setPhoto(file) {
   reader.onload = () => {
     const img = new Image();
     img.onload = () => {
-      state.photo = img; state.zoom = 1; state.ox = 0; state.oy = 0;
+      state.photo = shrink(img, 4000); state.zoom = 1; state.ox = 0; state.oy = 0;
       $('zoom').value = 1; $('zoom').disabled = false; $('clear').disabled = false;
       cv.style.cursor = 'grab'; hint(OK_HINT); draw();
     };
@@ -403,16 +403,35 @@ cv.addEventListener('wheel', e => {
 ['dragover', 'drop'].forEach(t => cv.addEventListener(t, e => { e.preventDefault(); if (t === 'drop') setPhoto(e.dataTransfer.files[0]); }));
 
 /* ---------- export ---------- */
-function makeBlob(mode) {
-  const c = document.createElement('canvas'); c.width = W; c.height = H;
-  render(c.getContext('2d'), mode);
-  return new Promise(res => c.toBlob(res, 'image/png'));
+const EXPORT_SCALE = 2;   // final images are 2160×2160 so photos keep their detail
+// Shrink big phone photos in steps of at most 2× – one big jump (esp. in Safari) throws most of the detail away.
+function shrink(src, maxSide) {
+  let w = src.naturalWidth || src.width, h = src.naturalHeight || src.height, cur = src;
+  while (Math.max(w, h) > maxSide + 1) {
+    const f = Math.max(0.5, maxSide / Math.max(w, h));
+    w = Math.max(1, Math.round(w * f)); h = Math.max(1, Math.round(h * f));
+    const t = document.createElement('canvas'); t.width = w; t.height = h;
+    const x = t.getContext('2d'); x.imageSmoothingEnabled = true; x.imageSmoothingQuality = 'high';
+    x.drawImage(cur, 0, 0, w, h); cur = t;
+  }
+  return cur;
+}
+function drawPhoto(c, img, x, y, w, h) {
+  if (!c.k) { c.drawImage(img, x, y, w, h); return; }          // live preview: fast path
+  c.drawImage(shrink(img, Math.ceil(Math.max(w, h) * c.k)), x, y, w, h);
+}
+function makeBlob(mode, type) {
+  const c = document.createElement('canvas'); c.width = W * EXPORT_SCALE; c.height = H * EXPORT_SCALE;
+  const x = c.getContext('2d'); x.k = EXPORT_SCALE; x.scale(EXPORT_SCALE, EXPORT_SCALE);
+  x.imageSmoothingEnabled = true; x.imageSmoothingQuality = 'high';
+  render(x, mode);
+  return new Promise(res => c.toBlob(res, type || 'image/png', 0.95));
 }
 const canShareFiles = (() => { try { return !!(navigator.canShare && navigator.canShare({ files: [new File([''], 'a.png', { type: 'image/png' })] })); } catch { return false; } })();
 async function exportPNG(mode, name) {
-  const b = await makeBlob(mode);
+  const b = await makeBlob(mode, /\.jpg$/.test(name) ? 'image/jpeg' : 'image/png');
   if (canShareFiles) {   // phones: opens the share sheet (Save Image / WhatsApp / ...)
-    try { await navigator.share({ files: [new File([b], name, { type: 'image/png' })] }); return; }
+    try { await navigator.share({ files: [new File([b], name, { type: b.type })] }); return; }
     catch (e) { if (e.name === 'AbortError') return; }
   }
   const a = document.createElement('a'); a.href = URL.createObjectURL(b); a.download = name;
@@ -422,7 +441,7 @@ async function exportPNG(mode, name) {
 if (canShareFiles) $('dl').textContent = 'حفظ / مشاركة الصورة';
 $('dl').onclick = () => {
   const tag = (T.num.trim() || T.date.trim() || 'meeting').replace(/[\\/:*?"<>|\s]+/g, '-');
-  exportPNG(state.photo ? 'photo' : 'empty', `albayan-thanks-${tag}.png`);
+  state.photo ? exportPNG('photo', `albayan-thanks-${tag}.jpg`) : exportPNG('empty', `albayan-thanks-${tag}.png`);
 };
 $('dlEmpty').onclick = () => exportPNG('empty', 'albayan-thanks-template.png');
 
